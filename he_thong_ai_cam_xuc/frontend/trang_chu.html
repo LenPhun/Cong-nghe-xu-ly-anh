@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Tương Tác Người Máy (Đồ Án)</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; min-height: 100vh; display: flex; justify-content: center; align-items: center; transition: background-color 0.5s ease; background-color: #2c3e50; color: white; padding: 20px;}
+        
+        .card { background: #2b2b2b; padding: 30px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); width: 100%; max-width: 850px; transition: transform 0.3s; }
+        h2 { margin-top: 0; color: #ffffff; text-align: center; margin-bottom: 25px; }
+        
+        .content-wrapper { display: flex; flex-direction: row; gap: 25px; align-items: flex-start; }
+        .left-col { flex: 1.2; width: 100%; }
+        .right-col { flex: 1; width: 100%; display: flex; flex-direction: column; gap: 15px; }
+
+        @media (max-width: 768px) {
+            .content-wrapper { flex-direction: column; }
+        }
+        
+        .media-container { position: relative; width: 100%; border-radius: 12px; overflow: hidden; background: #000; margin-bottom: 15px; min-height: 300px; display: flex; align-items: center; justify-content: center;}
+        #webcam { width: 100%; display: none; transform: scaleX(-1); }
+        #image-preview { max-width: 100%; display: none; }
+        
+        .button-row { display: flex; gap: 10px; margin-bottom: 10px; }
+        .btn { flex: 1; padding: 12px; border: none; border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; color: white; transition: 0.3s; }
+        
+        .btn-upload { background-color: #f39c12; position: relative; overflow: hidden;}
+        .btn-upload input[type=file] { position: absolute; left: 0; top: 0; opacity: 0; cursor: pointer; height: 100%; width: 100%; }
+        .btn-start-cam { background-color: #27ae60; }
+        .btn-stop-cam { background-color: #e74c3c; display: none; }
+        
+        .btn-analyze { background-color: #3498db; }
+        .btn-clear-img { background-color: #95a5a6; display: none; }
+
+        #reaction-box { padding: 20px 15px; border-radius: 12px; background: rgba(255,255,255,0.1); border: 1px solid #555; text-align: center; margin-top: 0;}
+        #emoji-display { font-size: 55px; margin: 5px 0; animation: bounce 0.5s ease infinite alternate; }
+        #emotion-name { font-size: 24px; font-weight: bold; }
+
+        #top3-box { padding: 15px; border-radius: 12px; background: #222; text-align: left; }
+        .emotion-bar-container { margin-bottom: 8px; }
+        .emotion-info { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 4px; font-weight: bold; }
+        .progress-bg { width: 100%; background-color: #444; border-radius: 6px; overflow: hidden; height: 8px; }
+        .progress-fill { height: 100%; transition: width 0.5s ease-in-out; }
+
+        /* Khung Lịch sử mới */
+        #history-box { padding: 15px; border-radius: 12px; background: #1a1a1a; text-align: left; }
+        .history-item { font-size: 13px; color: #aaa; margin-bottom: 5px; border-bottom: 1px dashed #333; padding-bottom: 5px;}
+        .history-time { color: #3498db; font-family: monospace;}
+
+        @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-8px); } }
+        .shake { animation: shake 0.5s infinite; }
+        @keyframes shake { 0% { transform: translate(1px, 1px) rotate(0deg); } 20% { transform: translate(-3px, 0px) rotate(1deg); } 40% { transform: translate(1px, -1px) rotate(1deg); } 60% { transform: translate(-3px, 1px) rotate(0deg); } 80% { transform: translate(-1px, -1px) rotate(1deg); } 100% { transform: translate(1px, -2px) rotate(-1deg); } }
+    </style>
+</head>
+<body>
+
+    <div class="card" id="main-card">
+        <h2>🤖 Tương Tác Người Máy Qua Biểu Cảm</h2>
+        
+        <div class="content-wrapper">
+            <div class="left-col">
+                <div class="media-container">
+                    <video id="webcam" autoplay playsinline></video>
+                    <img id="image-preview" src="" alt="Ảnh tĩnh">
+                    <span id="placeholder-text" style="color: #666;">Chưa có hình ảnh</span>
+                </div>
+                
+                <canvas id="canvas" style="display: none;"></canvas>
+
+                <div class="button-row">
+                    <button class="btn btn-upload">
+                        📁 Tải Ảnh Lên
+                        <input type="file" id="fileInput" accept="image/*" onchange="handleImageUpload(event)">
+                    </button>
+                    <button class="btn btn-start-cam" id="btn-start-cam" onclick="startWebcam()">🎥 Bật Webcam</button>
+                    <button class="btn btn-stop-cam" id="btn-stop-cam" onclick="stopWebcam()">⏹ Dừng Ghi Hình</button>
+                </div>
+
+                <div class="button-row" id="image-action-row" style="display: none;">
+                    <button class="btn btn-analyze" id="btn-analyze" onclick="analyzeStaticImage()">🔍 Phân Tích Ảnh</button>
+                    <button class="btn btn-clear-img" id="btn-clear-img" onclick="clearStaticImage()">🗑 Dừng & Xóa Ảnh</button>
+                </div>
+            </div>
+
+            <div class="right-col">
+                <div id="reaction-box">
+                    <div id="emoji-display">😐</div>
+                    <div id="emotion-name" style="color: #bdc3c7;">Đang chờ dữ liệu...</div>
+                </div>
+
+                <div id="top3-box">
+                    <h4 style="margin-top:0; border-bottom: 1px solid #555; padding-bottom: 8px; font-size: 16px;">Chi tiết nhận diện:</h4>
+                    <div id="predictionsList"><p style='text-align:center; color:#888; font-size: 14px;'>Chưa có kết quả</p></div>
+                </div>
+
+                <div id="history-box">
+                    <h4 style="margin-top:0; border-bottom: 1px solid #555; padding-bottom: 8px; font-size: 16px;">Lịch sử biểu cảm:</h4>
+                    <div id="historyList"><p style='color:#888; font-size: 13px; margin:0;'>Hệ thống đang theo dõi...</p></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const video = document.getElementById('webcam');
+        const imagePreview = document.getElementById('image-preview');
+        const placeholderText = document.getElementById('placeholder-text');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let isWebcamRunning = false;
+        let currentStaticFile = null;
+        let emotionHistory = []; // Mảng lưu lịch sử
+        let lastSpokenEmotion = ""; // Tránh việc robot nói lặp đi lặp lại 1 câu liên tục
+
+        // Tích hợp Kịch bản Giọng nói
+        const reactions = {
+            "Vui vẻ": { emoji: "😄", color: "#f1c40f", cardClass: "", message: "Tôi thấy bạn đang rất vui, hãy giữ nụ cười này nhé!" },
+            "Buồn bã": { emoji: "😢", color: "#3498db", cardClass: "", message: "Có chuyện gì buồn à? Đừng lo, mọi thứ sẽ ổn thôi." },
+            "Tức giận": { emoji: "😡", color: "#e74c3c", cardClass: "shake", message: "Bạn đang tức giận. Hãy hít thở sâu và bình tĩnh lại nhé." },
+            "Ngạc nhiên": { emoji: "😲", color: "#9b59b6", cardClass: "", message: "Có chuyện gì làm bạn bất ngờ vậy?" },
+            "Sợ hãi": { emoji: "😨", color: "#34495e", cardClass: "", message: "Đừng sợ, có tôi ở đây rồi." },
+            "Ghê tởm": { emoji: "🤢", color: "#2ecc71", cardClass: "", message: "Có vẻ bạn đang thấy điều gì đó không thoải mái." },
+            "Bình thường": { emoji: "😐", color: "#bdc3c7", cardClass: "", message: "Tâm trạng của bạn đang rất bình ổn." },
+            "Lỗi": { emoji: "❌", color: "#2c3e50", cardClass: "", message: "" }
+        };
+
+        // HÀM PHÁT GIỌNG NÓI TIẾNG VIỆT
+        function speakRobot(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel(); // Dừng câu cũ
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'vi-VN'; // Giọng Việt Nam
+                utterance.rate = 1.0;     // Tốc độ đọc
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        // HÀM CẬP NHẬT LỊCH SỬ CHI TIẾT
+        function updateHistory(activeEmotions, mainEmoji) {
+            const now = new Date();
+            const timeString = now.getHours().toString().padStart(2, '0') + ":" + 
+                               now.getMinutes().toString().padStart(2, '0') + ":" + 
+                               now.getSeconds().toString().padStart(2, '0');
+            
+            let emotionText = activeEmotions.map(e => `${e.emotion} (${e.confidence}%)`).join(' • ');
+
+            emotionHistory.unshift(`<div class="history-item"><span class="history-time">[${timeString}]</span> ${mainEmoji} ${emotionText}</div>`);
+            
+            if (emotionHistory.length > 5) emotionHistory.pop();
+            
+            document.getElementById('historyList').innerHTML = emotionHistory.join('');
+        }
+
+        function handleImageUpload(event) {
+            if (isWebcamRunning) stopWebcam(); 
+            const file = event.target.files[0];
+            if (!file) return;
+            currentStaticFile = file;
+
+            resetUI();
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                video.style.display = 'none';
+                placeholderText.style.display = 'none';
+                imagePreview.src = e.target.result;
+                imagePreview.style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+
+            document.getElementById('image-action-row').style.display = 'flex';
+            document.getElementById('btn-analyze').style.display = 'block';
+            document.getElementById('btn-clear-img').style.display = 'none'; 
+        }
+
+        async function analyzeStaticImage() {
+            if (!currentStaticFile) return;
+            document.getElementById('emotion-name').innerText = "Đang phân tích...";
+            const formData = new FormData();
+            formData.append("file", currentStaticFile);
+            await sendToAI(formData);
+
+            document.getElementById('btn-analyze').style.display = 'none';
+            document.getElementById('btn-clear-img').style.display = 'block';
+        }
+
+        function clearStaticImage() {
+            currentStaticFile = null;
+            document.getElementById('fileInput').value = ""; 
+            imagePreview.style.display = 'none';
+            placeholderText.style.display = 'block';
+            document.getElementById('image-action-row').style.display = 'none';
+            resetUI();
+        }
+
+        async function startWebcam() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 400, height: 300 } });
+                video.srcObject = stream;
+                await video.play(); 
+                
+                if (currentStaticFile) clearStaticImage();
+
+                placeholderText.style.display = 'none';
+                video.style.display = 'block';
+                document.getElementById('btn-start-cam').style.display = 'none';
+                document.getElementById('btn-stop-cam').style.display = 'block';
+                
+                isWebcamRunning = true;
+                processVideoFrame(); 
+            } catch (err) {
+                alert("Không thể mở Webcam. Lỗi: " + err.message);
+            }
+        }
+
+        function stopWebcam() {
+            isWebcamRunning = false;
+            const stream = video.srcObject;
+            if (stream) stream.getTracks().forEach(track => track.stop());
+            video.srcObject = null;
+
+            document.getElementById('btn-start-cam').style.display = 'block';
+            document.getElementById('btn-stop-cam').style.display = 'none';
+            video.style.display = 'none';
+            placeholderText.style.display = 'block';
+            
+            // Tắt robot nói khi dừng cam
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            
+            resetUI();
+        }
+
+        async function processVideoFrame() {
+            if (!isWebcamRunning) return;
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            canvas.toBlob(async (blob) => {
+                const formData = new FormData();
+                formData.append("file", blob, "frame.jpg");
+                
+                await sendToAI(formData);
+
+                if (isWebcamRunning) {
+                    setTimeout(processVideoFrame, 10000); // Đang để 10 giây 1 lần
+                }
+            }, 'image/jpeg', 0.8);
+        }
+
+        async function sendToAI(formData) {
+            try {
+                const response = await fetch("/api/predict", { method: "POST", body: formData });
+                const data = await response.json();
+                
+                let topEmotion = null;
+                let predictionList = [];
+
+                if (data.predictions && data.predictions.length > 0) {
+                    topEmotion = data.predictions[0];
+                    predictionList = data.predictions;
+                } else if (data.emotion) {
+                    topEmotion = { emotion: data.emotion, confidence: data.confidence };
+                    predictionList = [topEmotion];
+                }
+                
+                if(topEmotion) {
+                    const reaction = reactions[topEmotion.emotion] || reactions["Lỗi"];
+                    
+                    // 1. Cập nhật UI cơ bản
+                    document.getElementById('emotion-name').innerText = topEmotion.emotion.toUpperCase();
+                    document.getElementById('emotion-name').style.color = reaction.color;
+                    document.getElementById('emoji-display').innerText = reaction.emoji;
+                    document.body.style.backgroundColor = reaction.color;
+                    document.getElementById('main-card').className = `card ${reaction.cardClass}`; 
+
+                    // 👉 SỬA LỖI Ở ĐÂY: Đưa mảng activeEmotions ra ngoài để dùng chung
+                    let activeEmotions = predictionList.filter(item => item.confidence >= 5);
+
+                    // 2. Kích hoạt Giọng nói THÔNG MINH CẤP CAO
+                    if (topEmotion.emotion !== lastSpokenEmotion) {
+                        let textToSpeak = "";
+                        
+                        if (activeEmotions.length === 1 || topEmotion.confidence >= 80) {
+                            textToSpeak = reaction.message;
+                        } else if (activeEmotions.length === 2) {
+                            const e1 = activeEmotions[0].emotion.toLowerCase();
+                            const e2 = activeEmotions[1].emotion.toLowerCase();
+                            textToSpeak = `Chà, tâm trạng của bạn dường như đang đan xen. Phần nhiều là ${e1}, nhưng tôi cũng thấy phảng phất nét ${e2}.`;
+                        } else if (activeEmotions.length >= 3) {
+                            const e1 = activeEmotions[0].emotion.toLowerCase();
+                            const e2 = activeEmotions[1].emotion.toLowerCase();
+                            const e3 = activeEmotions[2].emotion.toLowerCase();
+                            textToSpeak = `Biểu cảm của bạn lúc này khá đa dạng. Tôi nhận ra sự kết hợp giữa ${e1}, một chút ${e2}, và cả ${e3} nữa.`;
+                        }
+
+                        if (textToSpeak !== "") {
+                            speakRobot(textToSpeak);
+                            lastSpokenEmotion = topEmotion.emotion; // Cập nhật để tránh nói lặp
+                        }
+                    }
+
+                    // 3. Cập nhật Lịch sử (Bây giờ nó đã nhận được biến activeEmotions)
+                    updateHistory(activeEmotions, reaction.emoji);
+                    
+                    // 4. Vẽ biểu đồ Top 3
+                    let htmlList = "";
+                    predictionList.forEach((item, index) => {
+                        if (item.confidence >= 1) { 
+                            const barColor = index === 0 ? reaction.color : "#888";
+                            htmlList += `
+                                <div class="emotion-bar-container">
+                                    <div class="emotion-info">
+                                        <span style="color: ${index === 0 ? reaction.color : 'white'}">${item.emotion}</span>
+                                        <span>${item.confidence}%</span>
+                                    </div>
+                                    <div class="progress-bg">
+                                        <div class="progress-fill" style="width: ${item.confidence}%; background-color: ${barColor};"></div>
+                                    </div>
+                                </div>
+                            `;
+                        }
+                    });
+                    document.getElementById('predictionsList').innerHTML = htmlList;
+                }
+            } catch (error) {
+                console.log("Lỗi máy chủ: ", error);
+            }
+        }
+
+        function resetUI() {
+            document.body.style.backgroundColor = "#2c3e50";
+            document.getElementById('main-card').className = "card";
+            document.getElementById('emoji-display').innerText = "😐";
+            document.getElementById('emotion-name').innerText = "Đang chờ dữ liệu...";
+            document.getElementById('emotion-name').style.color = "#bdc3c7";
+            document.getElementById('predictionsList').innerHTML = "<p style='text-align:center; color:#888; font-size: 14px;'>Chưa có kết quả</p>";
+            lastSpokenEmotion = ""; // Reset lại để khi bật cam mới nó chịu nói lại
+        }
+    </script>
+</body>
+</html>
